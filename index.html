@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biostat Calculator</title>
+<meta name="description" content="Descriptive statistics, t-tests and sample size calculations in the browser, made for teaching biostatistics.">
+<style>
+  :root {
+    --bg: #f4f6f8;
+    --card: #ffffff;
+    --text: #1b2228;
+    --muted: #5a6670;
+    --border: #dde2e7;
+    --accent: #0f766e;
+    --accent-hover: #0b5f59;
+    --accent-ink: #ffffff;
+    --accent-soft: #e6f4f2;
+    --error: #b42318;
+    --error-soft: #fdecea;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1316;
+      --card: #171c20;
+      --text: #e6ebef;
+      --muted: #9aa6af;
+      --border: #2a3238;
+      --accent: #2bb5a6;
+      --accent-hover: #3fcbbb;
+      --accent-ink: #04211e;
+      --accent-soft: #12302d;
+      --error: #f97066;
+      --error-soft: #3a1714;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 32px 20px 48px; }
+  header h1 { margin: 0 0 4px; font-size: 1.75rem; }
+  header p { margin: 0 0 24px; color: var(--muted); }
+
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+  .tabs button {
+    appearance: none; background: none; border: 0; border-bottom: 3px solid transparent;
+    margin-bottom: -1px; padding: 10px 14px; font: inherit; font-weight: 600;
+    color: var(--muted); cursor: pointer;
+  }
+  .tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+  .tabs button:focus-visible, .btn:focus-visible,
+  input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 3px solid var(--accent); outline-offset: 2px;
+  }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+  .grid { display: grid; gap: 0 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .field { margin-bottom: 16px; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; font-size: .95rem; }
+  .hint { display: block; font-weight: 400; color: var(--muted); font-size: .85rem; margin: 2px 0 0; }
+  input, select, textarea {
+    width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--card); color: var(--text); font: inherit;
+  }
+  textarea {
+    min-height: 110px; resize: vertical;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92rem;
+  }
+
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+  .btn {
+    appearance: none; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink);
+    padding: 9px 16px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  .btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn.secondary { background: transparent; color: var(--accent); }
+  .btn.secondary:hover { background: var(--accent-soft); }
+
+  .results { margin-top: 20px; }
+  .results:empty { display: none; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-weight: 500; color: var(--muted); width: 45%; }
+  td { font-variant-numeric: tabular-nums; font-weight: 600; }
+  td.formula { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 500; font-size: .9rem; }
+  .note { margin: 14px 0 0; padding: 12px 14px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 6px; }
+  .error { margin: 0; padding: 12px 14px; border-left: 4px solid var(--error); background: var(--error-soft); border-radius: 6px; }
+
+  footer { margin-top: 28px; color: var(--muted); font-size: .88rem; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Biostat Calculator</h1>
+    <p>Descriptive statistics, t-tests and sample size for pharmacy students. Everything runs in your browser; no data is sent anywhere.</p>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Calculators">
+    <button type="button" role="tab" id="tab-desc" aria-controls="panel-desc" aria-selected="true">Descriptive statistics</button>
+    <button type="button" role="tab" id="tab-t" aria-controls="panel-t" aria-selected="false" tabindex="-1">t-tests</button>
+    <button type="button" role="tab" id="tab-ss" aria-controls="panel-ss" aria-selected="false" tabindex="-1">Sample size</button>
+  </div>
+
+  <!-- Descriptive statistics -->
+  <section class="card" role="tabpanel" id="panel-desc" aria-labelledby="tab-desc">
+    <div class="field">
+      <label for="desc-data">Data
+        <span class="hint">Separate values with commas, spaces or new lines, and use a dot for decimals. You can paste a column from Excel.</span>
+      </label>
+      <textarea id="desc-data" placeholder="e.g. 128, 135, 142, 120, 131"></textarea>
+    </div>
+    <div class="grid">
+      <div class="field">
+        <label for="desc-conf">Confidence level for the mean</label>
+        <select id="desc-conf">
+          <option value="0.90">90%</option>
+          <option value="0.95" selected>95%</option>
+          <option value="0.99">99%</option>
+        </select>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn" type="button" id="desc-run">Calculate</button>
+      <button class="btn secondary" type="button" id="desc-example">Load example</button>
+      <button class="btn secondary" type="button" id="desc-clear">Clear</button>
+    </div>
+    <div class="results" id="desc-out" aria-live="polite"></div>
+  </section>
+
+  <!-- t-tests -->
+  <section class="card" role="tabpanel" id="panel-t" aria-labelledby="tab-t" hidden>
+    <div class="grid">
+      <div class="field">
+        <label for="t-type">Test</label>
+        <select id="t-type">
+          <option value="one">One-sample t-test</option>
+          <option value="ind" selected>Independent samples t-test</option>
+          <option value="paired">Paired t-test</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="t-alpha">Significance level (α)</label>
+        <select id="t-alpha">
+          <option value="0.10">0.10</option>
+          <option value="0.05" selected>0.05</option>
+          <option value="0.01">0.01</option>
+        </select>
+      </div>
+      <div class="field" data-t="ind">
+        <label for="t-var">Variances</label>
+        <select id="t-var">
+          <option value="welch" selected>Welch (unequal)</option>
+          <option value="student">Student (equal)</option>
+        </select>
+      </div>
+      <div class="field" data-t="one" hidden>
+        <label for="t-mu">Hypothesised mean (μ₀)</label>
+        <input id="t-mu" type="text" inputmode="decimal" autocomplete="off">
+      </div>
+    </div>
+    <div class="grid">
+      <div class="field">
+        <label for="t-a"><span id="t-a-label">Group 1</span></label>
+        <textarea id="t-a"></textarea>
+      </div>
+      <div class="field" data-t="ind paired">
+        <label for="t-b"><span id="t-b-label">Group 2</span></label>
+        <textarea id="t-b"></textarea>
+      </div>
+    </div>
+    <p class="hint" data-t="paired" hidden>Keep both boxes in the same order, one pair per position (for example, the same patient before and after).</p>
+    <div class="actions">
+      <button class="btn" type="button" id="t-run">Calculate</button>
+      <button class="btn secondary" type="button" id="t-example">Load example</button>
+      <button class="btn secondary" type="button" id="t-clear">Clear</button>
+    </div>
+    <div class="results" id="t-out" aria-live="polite"></div>
+  </section>
+
+  <!-- Sample size -->
+  <section class="card" role="tabpanel" id="panel-ss" aria-labelledby="tab-ss" hidden>
+    <div class="grid">
+      <div class="field">
+        <label for="ss-goal">Study goal</label>
+        <select id="ss-goal">
+          <option value="prop" selected>Estimate a proportion (survey, prevalence)</option>
+          <option value="mean">Estimate a mean</option>
+          <option value="two-means">Compare two means</option>
+          <option value="two-props">Compare two proportions</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="ss-conf">Confidence level</label>
+        <select id="ss-conf">
+          <option value="0.10">90% (α = 0.10)</option>
+          <option value="0.05" selected>95% (α = 0.05)</option>
+          <option value="0.01">99% (α = 0.01)</option>
+        </select>
+      </div>
+      <div class="field" data-ss="two-means two-props" hidden>
+        <label for="ss-power">Power</label>
+        <select id="ss-power">
+          <option value="0.80" selected>80%</option>
+          <option value="0.90">90%</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid">
+      <div class="field" data-ss="prop">
+        <label for="ss-p">Expected proportion (%) <span class="hint">Use 50 if you have no estimate.</span></label>
+        <input id="ss-p" type="text" inputmode="decimal" autocomplete="off" value="50">
+      </div>
+      <div class="field" data-ss="prop">
+        <label for="ss-ep">Margin of error (± percentage points)</label>
+        <input id="ss-ep" type="text" inputmode="decimal" autocomplete="off" value="5">
+      </div>
+      <div class="field" data-ss="prop">
+        <label for="ss-pop">Population size <span class="hint">Optional. Leave blank for a large population.</span></label>
+        <input id="ss-pop" type="text" inputmode="numeric" autocomplete="off">
+      </div>
+      <div class="field" data-ss="mean two-means" hidden>
+        <label for="ss-sd">Standard deviation (σ) <span class="hint">From a pilot study or published data.</span></label>
+        <input id="ss-sd" type="text" inputmode="decimal" autocomplete="off">
+      </div>
+      <div class="field" data-ss="mean" hidden>
+        <label for="ss-em">Margin of error (± same units as σ)</label>
+        <input id="ss-em" type="text" inputmode="decimal" autocomplete="off">
+      </div>
+      <div class="field" data-ss="two-means" hidden>
+        <label for="ss-delta">Smallest difference worth detecting (δ)</label>
+        <input id="ss-delta" type="text" inputmode="decimal" autocomplete="off">
+      </div>
+      <div class="field" data-ss="two-props" hidden>
+        <label for="ss-p1">Proportion in group 1 (%)</label>
+        <input id="ss-p1" type="text" inputmode="decimal" autocomplete="off">
+      </div>
+      <div class="field" data-ss="two-props" hidden>
+        <label for="ss-p2">Proportion in group 2 (%)</label>
+        <input id="ss-p2" type="text" inputmode="decimal" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="ss-drop">Expected dropout or non-response (%) <span class="hint">Optional.</span></label>
+        <input id="ss-drop" type="text" inputmode="decimal" autocomplete="off">
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn" type="button" id="ss-run">Calculate</button>
+      <button class="btn secondary" type="button" id="ss-example">Load example</button>
+      <button class="btn secondary" type="button" id="ss-clear">Clear</button>
+    </div>
+    <div class="results" id="ss-out" aria-live="polite"></div>
+  </section>
+
+  <footer>Made for teaching biostatistics. Check results against statistical software before using them in research.</footer>
+</main>
+
+<script>
+'use strict';
+
+/* ---------- Input parsing ---------- */
+
+// Accept Arabic-Indic digits and Arabic punctuation as well as Latin input.
+const DIGIT_MAP = {
+  '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
+  '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4', '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9'
+};
+
+function normalize(text) {
+  return String(text)
+    .replace(/[٠-٩۰-۹]/g, (ch) => DIGIT_MAP[ch])
+    .replace(/٫/g, '.')
+    .replace(/[،؛]/g, ',');
+}
+
+function parseNumbers(text) {
+  const tokens = normalize(text).split(/[\s,;]+/).filter(Boolean);
+  const values = [];
+  const bad = [];
+  for (const token of tokens) {
+    const v = Number(token);
+    if (Number.isFinite(v)) values.push(v);
+    else bad.push(token);
+  }
+  return { values, bad };
+}
+
+/* ---------- Basic statistics ---------- */
+
+const sum = (a) => a.reduce((s, x) => s + x, 0);
+const mean = (a) => sum(a) / a.length;
+
+// Sample variance (divides by n - 1).
+function variance(a) {
+  const m = mean(a);
+  return a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1);
+}
+
+const sd = (a) => Math.sqrt(variance(a));
+
+// Linear interpolation between order statistics (Excel QUARTILE.INC, R type 7).
+function quantile(sorted, p) {
+  const pos = (sorted.length - 1) * p;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+
+function modeText(values) {
+  const counts = new Map();
+  for (const v of values) counts.set(v, (counts.get(v) || 0) + 1);
+  let top = 0;
+  for (const c of counts.values()) top = Math.max(top, c);
+  if (top === 1) return 'None (every value appears once)';
+  const modes = [...counts].filter(([, c]) => c === top).map(([v]) => v).sort((a, b) => a - b);
+  return `${modes.map((v) => fmt(v)).join(', ')} (appears ${top} times)`;
+}
+
+/* ---------- Distributions ---------- */
+
+// Natural log of the gamma function (Lanczos approximation).
+function lgamma(z) {
+  const c = [
+    0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313,
+    -176.61502916214059, 12.507343278686905, -0.13857109526572012,
+    9.9843695780195716e-6, 1.5056327351493116e-7
+  ];
+  if (z < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * z))) - lgamma(1 - z);
+  z -= 1;
+  let x = c[0];
+  for (let i = 1; i < c.length; i++) x += c[i] / (z + i);
+  const t = z + 7.5;
+  return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+}
+
+// Continued fraction for the incomplete beta function (Lentz's method).
+function betacf(a, b, x) {
+  const MAXIT = 300;
+  const EPS = 3e-14;
+  const FPMIN = 1e-300;
+  const qab = a + b;
+  const qap = a + 1;
+  const qam = a - 1;
+  let c = 1;
+  let d = 1 - (qab * x) / qap;
+  if (Math.abs(d) < FPMIN) d = FPMIN;
+  d = 1 / d;
+  let h = d;
+  for (let m = 1; m <= MAXIT; m++) {
+    const m2 = 2 * m;
+    let aa = (m * (b - m) * x) / ((qam + m2) * (a + m2));
+    d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN;
+    c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN;
+    d = 1 / d;
+    h *= d * c;
+    aa = (-(a + m) * (qab + m) * x) / ((a + m2) * (qap + m2));
+    d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN;
+    c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN;
+    d = 1 / d;
+    const del = d * c;
+    h *= del;
+    if (Math.abs(del - 1) < EPS) break;
+  }
+  return h;
+}
+
+// Regularized incomplete beta function I_x(a, b).
+function ibeta(x, a, b) {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+  if (x < (a + 1) / (a + b + 2)) return (bt * betacf(a, b, x)) / a;
+  return 1 - (bt * betacf(b, a, 1 - x)) / b;
+}
+
+// Two-tailed p-value for a t statistic with df degrees of freedom.
+function tTwoTail(t, df) {
+  return ibeta(df / (df + t * t), df / 2, 0.5);
+}
+
+// Critical t value for a two-sided test at level alpha (found by bisection).
+function tCrit(alpha, df) {
+  let lo = 0;
+  let hi = 1e4;
+  for (let i = 0; i < 200; i++) {
+    const mid = (lo + hi) / 2;
+    if (tTwoTail(mid, df) > alpha) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+// Inverse of the standard normal CDF (Acklam's rational approximation).
+function normInv(p) {
+  const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02,
+    1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
+  const b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02,
+    6.680131188771972e+01, -1.328068155288572e+01];
+  const c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00,
+    -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00];
+  const d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00,
+    3.754408661907416e+00];
+  const plow = 0.02425;
+  const phigh = 1 - plow;
+  if (p < plow) {
+    const q = Math.sqrt(-2 * Math.log(p));
+    return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+      ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  if (p > phigh) {
+    const q = Math.sqrt(-2 * Math.log(1 - p));
+    return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+      ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  const q = p - 0.5;
+  const r = q * q;
+  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q /
+    (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+
+/* ---------- Formatting ---------- */
+
+function fmt(x, digits = 4) {
+  if (!Number.isFinite(x)) return '—';
+  const abs = Math.abs(x);
+  if (abs !== 0 && (abs >= 1e7 || abs < 1e-4)) return x.toExponential(3);
+  return String(Number(x.toFixed(digits)));
+}
+
+const fmtP = (p) => (p < 0.0001 ? '< 0.0001' : p.toFixed(4));
+
+function effectLabel(d) {
+  const a = Math.abs(d);
+  if (a < 0.2) return 'negligible';
+  if (a < 0.5) return 'small';
+  if (a < 0.8) return 'medium';
+  return 'large';
+}
+
+// Round sample sizes up, ignoring floating-point noise such as 63.0000000001.
+const roundUp = (n) => Math.ceil(n - 1e-9);
+
+/* ---------- Page wiring ---------- */
+
+function init() {
+  const $ = (id) => document.getElementById(id);
+
+  function el(tag, props = {}, children = []) {
+    const node = document.createElement(tag);
+    Object.assign(node, props);
+    for (const child of [].concat(children)) node.append(child);
+    return node;
+  }
+
+  function showResults(out, rows, note) {
+    const body = el('tbody', {}, rows.map(([label, value, cls]) =>
+      el('tr', {}, [
+        el('th', { scope: 'row', textContent: label }),
+        el('td', { textContent: value, className: cls || '' })
+      ])
+    ));
+    out.replaceChildren(el('table', {}, body));
+    if (note) out.append(el('p', { className: 'note', textContent: note }));
+  }
+
+  function showError(out, message) {
+    const p = el('p', { className: 'error', textContent: message });
+    p.setAttribute('role', 'alert');
+    out.replaceChildren(p);
+  }
+
+  function readSample(id, label) {
+    const { values, bad } = parseNumbers($(id).value);
+    if (bad.length) {
+      const shown = bad.slice(0, 3).map((b) => `"${b}"`).join(', ');
+      throw new Error(`${label}: ${shown} ${bad.length === 1 ? 'is not a number' : 'are not numbers'}.`);
+    }
+    if (values.length < 2) throw new Error(`${label}: enter at least 2 values.`);
+    return values;
+  }
+
+  function readNumber(id, label, { optional = false, min = -Infinity, max = Infinity, open = false } = {}) {
+    const raw = normalize($(id).value).trim();
+    if (raw === '') {
+      if (optional) return null;
+      throw new Error(`Enter ${label}.`);
+    }
+    const v = Number(raw);
+    const tooLow = open ? v <= min : v < min;
+    const tooHigh = open ? v >= max : v > max;
+    if (!Number.isFinite(v) || tooLow || tooHigh) {
+      const range = max === Infinity
+        ? `${open ? 'greater than' : 'at least'} ${min}`
+        : `${open ? 'between' : 'from'} ${min} ${open ? 'and' : 'to'} ${max}`;
+      throw new Error(`Check ${label}: it must be ${range}.`);
+    }
+    return v;
+  }
+
+  /* Tabs */
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  function selectTab(tab) {
+    for (const t of tabs) {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      $(t.getAttribute('aria-controls')).hidden = !on;
+    }
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => selectTab(tab));
+    tab.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const step = e.key === 'ArrowRight' ? 1 : tabs.length - 1;
+      const next = tabs[(i + step) % tabs.length];
+      selectTab(next);
+      next.focus();
+    });
+  });
+
+  /* Descriptive statistics */
+  function runDescriptive() {
+    const out = $('desc-out');
+    try {
+      const x = readSample('desc-data', 'Data');
+      const n = x.length;
+      const m = mean(x);
+      const s = sd(x);
+      const se = s / Math.sqrt(n);
+      const sorted = [...x].sort((a, b) => a - b);
+      const q1 = quantile(sorted, 0.25);
+      const q3 = quantile(sorted, 0.75);
+      const conf = Number($('desc-conf').value);
+      const tc = tCrit(1 - conf, n - 1);
+      showResults(out, [
+        ['Number of values (n)', String(n)],
+        ['Mean', fmt(m)],
+        ['Median', fmt(quantile(sorted, 0.5))],
+        ['Mode', modeText(x)],
+        ['Standard deviation (SD)', fmt(s)],
+        ['Variance', fmt(s * s)],
+        ['Standard error of the mean (SE)', fmt(se)],
+        [`${Math.round(conf * 100)}% confidence interval for the mean`, `${fmt(m - tc * se)} to ${fmt(m + tc * se)}`],
+        ['Minimum', fmt(sorted[0])],
+        ['Maximum', fmt(sorted[n - 1])],
+        ['Range', fmt(sorted[n - 1] - sorted[0])],
+        ['Q1 (25th percentile)', fmt(q1)],
+        ['Q3 (75th percentile)', fmt(q3)],
+        ['Interquartile range (IQR)', fmt(q3 - q1)],
+        ['Coefficient of variation', m !== 0 ? `${fmt((100 * s) / Math.abs(m), 2)}%` : '—']
+      ], 'SD and variance use n − 1 (sample formulas). Quartiles use linear interpolation, the same method as Excel\u2019s QUARTILE.INC.');
+    } catch (e) {
+      showError(out, e.message);
+    }
+  }
+
+  /* t-tests */
+  const T_LABELS = {
+    one: ['Data', ''],
+    ind: ['Group 1', 'Group 2'],
+    paired: ['Measurement 1 (e.g. before)', 'Measurement 2 (e.g. after)']
+  };
+
+  function syncTFields() {
+    const type = $('t-type').value;
+    document.querySelectorAll('[data-t]').forEach((f) => {
+      f.hidden = !f.dataset.t.split(' ').includes(type);
+    });
+    $('t-a-label').textContent = T_LABELS[type][0];
+    $('t-b-label').textContent = T_LABELS[type][1];
+    $('t-out').replaceChildren();
+  }
+
+  function runTTest() {
+    const out = $('t-out');
+    try {
+      const type = $('t-type').value;
+      const alpha = Number($('t-alpha').value);
+      let rows;
+      let diff;
+      let se;
+      let df;
+      let d;
+      let claim;
+
+      if (type === 'one') {
+        const x = readSample('t-a', 'Data');
+        const mu0 = readNumber('t-mu', 'the hypothesised mean (μ₀)');
+        const n = x.length;
+        const m = mean(x);
+        const s = sd(x);
+        se = s / Math.sqrt(n);
+        df = n - 1;
+        diff = m - mu0;
+        d = diff / s;
+        rows = [
+          ['Number of values (n)', String(n)],
+          ['Mean', fmt(m)],
+          ['Standard deviation (SD)', fmt(s)],
+          ['Hypothesised mean (μ₀)', fmt(mu0)],
+          ['Mean − μ₀', fmt(diff)]
+        ];
+        claim = 'the mean differs from μ₀';
+      } else if (type === 'ind') {
+        const a = readSample('t-a', 'Group 1');
+        const b = readSample('t-b', 'Group 2');
+        const n1 = a.length;
+        const n2 = b.length;
+        const m1 = mean(a);
+        const m2 = mean(b);
+        const v1 = variance(a);
+        const v2 = variance(b);
+        const pooled = ((n1 - 1) * v1 + (n2 - 1) * v2) / (n1 + n2 - 2);
+        if ($('t-var').value === 'welch') {
+          const q1 = v1 / n1;
+          const q2 = v2 / n2;
+          se = Math.sqrt(q1 + q2);
+          df = (q1 + q2) ** 2 / (q1 ** 2 / (n1 - 1) + q2 ** 2 / (n2 - 1));
+        } else {
+          se = Math.sqrt(pooled * (1 / n1 + 1 / n2));
+          df = n1 + n2 - 2;
+        }
+        diff = m1 - m2;
+        d = diff / Math.sqrt(pooled);
+        rows = [
+          ['Group 1: n, mean, SD', `${n1}, ${fmt(m1)}, ${fmt(Math.sqrt(v1))}`],
+          ['Group 2: n, mean, SD', `${n2}, ${fmt(m2)}, ${fmt(Math.sqrt(v2))}`],
+          ['Mean difference (group 1 − group 2)', fmt(diff)]
+        ];
+        claim = 'the two group means differ';
+      } else {
+        const a = readSample('t-a', 'Measurement 1');
+        const b = readSample('t-b', 'Measurement 2');
+        if (a.length !== b.length) {
+          throw new Error(`Paired data need the same number of values in both boxes (you have ${a.length} and ${b.length}).`);
+        }
+        const diffs = a.map((v, i) => v - b[i]);
+        const n = diffs.length;
+        const md = mean(diffs);
+        const sdd = sd(diffs);
+        se = sdd / Math.sqrt(n);
+        df = n - 1;
+        diff = md;
+        d = md / sdd;
+        rows = [
+          ['Number of pairs (n)', String(n)],
+          ['Mean of measurement 1', fmt(mean(a))],
+          ['Mean of measurement 2', fmt(mean(b))],
+          ['Mean difference (1 − 2)', fmt(md)],
+          ['SD of the differences', fmt(sdd)]
+        ];
+        claim = 'the two measurements differ on average';
+      }
+
+      if (!(se > 0)) {
+        throw new Error('There is no variation in the data, so the t statistic can\u2019t be calculated.');
+      }
+
+      const t = diff / se;
+      const p = tTwoTail(Math.abs(t), df);
+      const tc = tCrit(alpha, df);
+      const confPct = Math.round((1 - alpha) * 100);
+      rows.push(
+        ['Standard error of the difference', fmt(se)],
+        ['t statistic', fmt(t)],
+        ['Degrees of freedom', Number.isInteger(df) ? String(df) : fmt(df, 2)],
+        ['p-value (two-tailed)', fmtP(p)],
+        [`${confPct}% confidence interval for the difference`, `${fmt(diff - tc * se)} to ${fmt(diff + tc * se)}`],
+        [type === 'paired' ? 'Effect size (Cohen\u2019s dz)' : 'Effect size (Cohen\u2019s d)', `${fmt(d, 2)} (${effectLabel(d)})`]
+      );
+      const significant = p < alpha;
+      const note = significant
+        ? `The p-value (${fmtP(p)}) is below α = ${alpha}, so the result is statistically significant. The data suggest ${claim}.`
+        : `The p-value (${fmtP(p)}) is not below α = ${alpha}, so the result is not statistically significant. The data do not show that ${claim}.`;
+      showResults(out, rows, note);
+    } catch (e) {
+      showError(out, e.message);
+    }
+  }
+
+  /* Sample size */
+  function syncSSFields() {
+    const goal = $('ss-goal').value;
+    document.querySelectorAll('[data-ss]').forEach((f) => {
+      f.hidden = !f.dataset.ss.split(' ').includes(goal);
+    });
+    $('ss-out').replaceChildren();
+  }
+
+  function runSampleSize() {
+    const out = $('ss-out');
+    try {
+      const goal = $('ss-goal').value;
+      const alpha = Number($('ss-conf').value);
+      const power = Number($('ss-power').value);
+      const z = normInv(1 - alpha / 2);
+      const zb = normInv(power);
+      const drop = readNumber('ss-drop', 'the dropout rate', { optional: true, min: 0, max: 99 }) || 0;
+      const rows = [];
+      let n;
+      let perGroup = false;
+      let formula;
+
+      if (goal === 'prop') {
+        const p = readNumber('ss-p', 'the expected proportion', { min: 0, max: 100, open: true }) / 100;
+        const e = readNumber('ss-ep', 'the margin of error', { min: 0, max: 100, open: true }) / 100;
+        const N = readNumber('ss-pop', 'the population size', { optional: true, min: 1 });
+        n = (z * z * p * (1 - p)) / (e * e);
+        formula = 'n = z² × p(1 − p) / E²';
+        if (N) {
+          rows.push(['Before population correction', String(roundUp(n))]);
+          n = n / (1 + (n - 1) / N);
+          formula += ', then n ÷ (1 + (n − 1) / N)';
+        }
+      } else if (goal === 'mean') {
+        const s = readNumber('ss-sd', 'the standard deviation', { min: 0, open: true });
+        const e = readNumber('ss-em', 'the margin of error', { min: 0, open: true });
+        n = ((z * s) / e) ** 2;
+        formula = 'n = (z × σ / E)²';
+      } else if (goal === 'two-means') {
+        const s = readNumber('ss-sd', 'the standard deviation', { min: 0, open: true });
+        const delta = readNumber('ss-delta', 'the difference to detect', { min: 0, open: true });
+        n = (2 * (z + zb) ** 2 * s * s) / (delta * delta);
+        perGroup = true;
+        formula = 'n per group = 2(zα/2 + zβ)² × σ² / δ²';
+      } else {
+        const p1 = readNumber('ss-p1', 'the proportion in group 1', { min: 0, max: 100, open: true }) / 100;
+        const p2 = readNumber('ss-p2', 'the proportion in group 2', { min: 0, max: 100, open: true }) / 100;
+        if (p1 === p2) throw new Error('The two proportions must be different.');
+        const pbar = (p1 + p2) / 2;
+        n = (z * Math.sqrt(2 * pbar * (1 - pbar)) + zb * Math.sqrt(p1 * (1 - p1) + p2 * (1 - p2))) ** 2 /
+          (p1 - p2) ** 2;
+        perGroup = true;
+        formula = 'n per group = [zα/2 √(2p̄(1 − p̄)) + zβ √(p₁(1 − p₁) + p₂(1 − p₂))]² / (p₁ − p₂)²';
+      }
+
+      const base = roundUp(n);
+      const adjusted = drop > 0 ? Math.ceil(base / (1 - drop / 100)) : base;
+      rows.push([`Required sample size${perGroup ? ' per group' : ''}`, String(base)]);
+      if (drop > 0) rows.push([`After allowing for ${fmt(drop, 1)}% dropout`, String(adjusted)]);
+      if (perGroup) rows.push(['Total for both groups', String(adjusted * 2)]);
+      rows.push([`z for ${Math.round((1 - alpha) * 100)}% confidence`, fmt(z, 3)]);
+      if (perGroup) rows.push([`z for ${Math.round(power * 100)}% power`, fmt(zb, 3)]);
+      rows.push(['Formula', formula, 'formula']);
+      showResults(out, rows, perGroup
+        ? 'Assumes two groups of equal size and a two-sided test. Sizes are rounded up to whole participants.'
+        : 'Sizes are rounded up to whole participants.');
+    } catch (e) {
+      showError(out, e.message);
+    }
+  }
+
+  /* Examples */
+  const EXAMPLES = {
+    desc: '128, 135, 142, 120, 131, 138, 125, 140, 133, 129, 136, 144',
+    t: {
+      one: { a: '128, 135, 142, 120, 131, 138, 125, 140, 133, 129, 136, 144', b: '', mu: '130' },
+      ind: { a: '12, 15, 9, 14, 11, 13, 16, 10', b: '5, 8, 6, 9, 4, 7, 6, 8' },
+      paired: { a: '150, 145, 160, 155, 148, 152, 158, 149', b: '142, 140, 151, 150, 141, 147, 150, 143' }
+    },
+    ss: {
+      prop: { 'ss-p': '30', 'ss-ep': '5', 'ss-pop': '2000', 'ss-drop': '10' },
+      mean: { 'ss-sd': '15', 'ss-em': '3', 'ss-drop': '' },
+      'two-means': { 'ss-sd': '10', 'ss-delta': '5', 'ss-drop': '10' },
+      'two-props': { 'ss-p1': '60', 'ss-p2': '40', 'ss-drop': '' }
+    }
+  };
+
+  $('desc-run').addEventListener('click', runDescriptive);
+  $('desc-example').addEventListener('click', () => {
+    $('desc-data').value = EXAMPLES.desc;
+    runDescriptive();
+  });
+  $('desc-clear').addEventListener('click', () => {
+    $('desc-data').value = '';
+    $('desc-out').replaceChildren();
+  });
+
+  $('t-type').addEventListener('change', syncTFields);
+  $('t-run').addEventListener('click', runTTest);
+  $('t-example').addEventListener('click', () => {
+    const ex = EXAMPLES.t[$('t-type').value];
+    $('t-a').value = ex.a;
+    $('t-b').value = ex.b;
+    if (ex.mu) $('t-mu').value = ex.mu;
+    runTTest();
+  });
+  $('t-clear').addEventListener('click', () => {
+    ['t-a', 't-b', 't-mu'].forEach((id) => { $(id).value = ''; });
+    $('t-out').replaceChildren();
+  });
+
+  $('ss-goal').addEventListener('change', syncSSFields);
+  $('ss-run').addEventListener('click', runSampleSize);
+  $('ss-example').addEventListener('click', () => {
+    const ex = EXAMPLES.ss[$('ss-goal').value];
+    for (const [id, value] of Object.entries(ex)) $(id).value = value;
+    runSampleSize();
+  });
+  $('ss-clear').addEventListener('click', () => {
+    document.querySelectorAll('#panel-ss input').forEach((input) => { input.value = ''; });
+    $('ss-out').replaceChildren();
+  });
+
+  syncTFields();
+  syncSSFields();
+}
+
+if (typeof document !== 'undefined') init();
+</script>
+</body>
+</html>
